@@ -1,0 +1,28 @@
+# Python caches & virtual environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Raw Kaggle dataset & generated CSV batches (too large for GitHub; regenerate via prepare_batches.py)
+data/*.csv
+data/batches_*/
+!data/.gitkeep
+
+# Local synthetic test artifacts
+results/local_test/
+
+# AWS / SAM build & secrets (NEVER commit credentials)
+.aws-sam/
+samconfig.toml
+.env
+*.pem
+*.key
+*credentials*
+
+# OS / IDE files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

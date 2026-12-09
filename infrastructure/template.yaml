@@ -1,0 +1,94 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Serverless E-Commerce Clickstream Analytics and Parallel Processing Using AWS Lambda
+  (Retailrocket Dataset — Cloud Computing Mini-Project, Group Cloud_NPC)
+
+Parameters:
+  BucketName:
+    Type: String
+    Description: Globally unique S3 bucket name for Retailrocket input batches and outputs
+  WorkerMemoryMB:
+    Type: Number
+    Default: 512
+    AllowedValues: [256, 512, 1024, 2048]
+    Description: Memory (MB) allocated to each Worker Lambda invocation
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 120
+    Tracing: Active
+
+Resources:
+  ClickstreamDataBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Ref BucketName
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      CorsConfiguration:
+        CorsRules:
+          - AllowedHeaders: ['*']
+            AllowedMethods: [GET]
+            AllowedOrigins: ['*']
+            MaxAge: 3000
+
+  WorkerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: retailrocket-clickstream-worker
+      CodeUri: ../lambdas/worker/
+      Handler: lambda_function.lambda_handler
+      MemorySize: !Ref WorkerMemoryMB
+      Description: Reads one Retailrocket CSV batch from S3 and writes partial JSON stats to S3
+      Policies:
+        - S3ReadPolicy:
+            BucketName: !Ref BucketName
+        - S3WritePolicy:
+            BucketName: !Ref BucketName
+
+  AggregatorFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: retailrocket-clickstream-aggregator
+      CodeUri: ../lambdas/aggregator/
+      Handler: lambda_function.lambda_handler
+      MemorySize: 512
+      Description: Merges partial batch JSONs for a run_id into summary.json on S3
+      Policies:
+        - S3ReadPolicy:
+            BucketName: !Ref BucketName
+        - S3WritePolicy:
+            BucketName: !Ref BucketName
+
+  ClickstreamWorkflow:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Name: retailrocket-parallel-workflow
+      DefinitionUri: step_functions_asl.json
+      DefinitionSubstitutions:
+        WorkerFunctionArn: !GetAtt WorkerFunction.Arn
+        AggregatorFunctionArn: !GetAtt AggregatorFunction.Arn
+      Policies:
+        - LambdaInvokePolicy:
+            FunctionName: !Ref WorkerFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref AggregatorFunction
+
+Outputs:
+  DataBucketName:
+    Description: S3 Bucket for input CSV batches and output JSON results
+    Value: !Ref ClickstreamDataBucket
+  WorkerFunctionArn:
+    Description: ARN of Worker Lambda Function
+    Value: !GetAtt WorkerFunction.Arn
+  AggregatorFunctionArn:
+    Description: ARN of Aggregator Lambda Function
+    Value: !GetAtt AggregatorFunction.Arn
+  StateMachineArn:
+    Description: ARN of AWS Step Functions State Machine
+    Value: !Ref ClickstreamWorkflow

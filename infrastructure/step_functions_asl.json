@@ -1,0 +1,68 @@
+{
+  "Comment": "Retailrocket Clickstream Parallel Processing Workflow (Map -> Parallel Workers -> Aggregator)",
+  "StartAt": "ProcessBatchesInParallel",
+  "States": {
+    "ProcessBatchesInParallel": {
+      "Type": "Map",
+      "ItemsPath": "$.batch_keys",
+      "MaxConcurrencyPath": "$.max_concurrency",
+      "ItemSelector": {
+        "bucket.$": "$.bucket",
+        "run_id.$": "$.run_id",
+        "output_prefix.$": "$.output_prefix",
+        "key.$": "$$.Map.Item.Value"
+      },
+      "ItemProcessor": {
+        "ProcessorConfig": {
+          "Mode": "INLINE"
+        },
+        "StartAt": "InvokeWorkerLambda",
+        "States": {
+          "InvokeWorkerLambda": {
+            "Type": "Task",
+            "Resource": "${WorkerFunctionArn}",
+            "Retry": [
+              {
+                "ErrorEquals": [
+                  "Lambda.ServiceException",
+                  "Lambda.AWSLambdaException",
+                  "Lambda.SdkClientException",
+                  "Lambda.TooManyRequestsException"
+                ],
+                "IntervalSeconds": 2,
+                "MaxAttempts": 3,
+                "BackoffRate": 2.0
+              }
+            ],
+            "End": true
+          }
+        }
+      },
+      "ResultPath": "$.worker_results",
+      "Next": "AggregateResults"
+    },
+    "AggregateResults": {
+      "Type": "Task",
+      "Resource": "${AggregatorFunctionArn}",
+      "Parameters": {
+        "bucket.$": "$.bucket",
+        "run_id.$": "$.run_id",
+        "output_prefix.$": "$.output_prefix",
+        "worker_results.$": "$.worker_results"
+      },
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 2,
+          "BackoffRate": 2.0
+        }
+      ],
+      "End": true
+    }
+  }
+}
