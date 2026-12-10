@@ -26,3 +26,14 @@ samconfig.toml
 Thumbs.db
 .vscode/
 .idea/
+.github/modernize/
+
+# Keep slides, demo scripts, LaTeX sources & draft reports local-only (GitHub shows source code + final PDF report only)
+slides/
+report_overleaf/
+report/Final_Report_Cloud_NPC.docx
+report/Final_Report_Cloud_NPC.md
+report/HCMUT_Cloud_NPC_Overleaf.zip
+scripts/generate_slides.py
+scripts/generate_final_report.py
+dashboard.zip
