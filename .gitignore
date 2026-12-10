@@ -28,17 +28,12 @@ Thumbs.db
 .idea/
 .github/modernize/
 
-# LaTeX build artifacts (keep final PDF & .tex sources)
-report_overleaf/*.aux
-report_overleaf/*.bbl
-report_overleaf/*.blg
-report_overleaf/*.fdb_latexmk
-report_overleaf/*.fls
-report_overleaf/*.lof
-report_overleaf/*.log
-report_overleaf/*.lot
-report_overleaf/*.out
-report_overleaf/*.synctex.gz
-report_overleaf/*.toc
-report_overleaf/report.pdf
+# Keep slides, demo scripts, LaTeX sources & draft reports local-only (GitHub shows source code + final PDF report only)
+slides/
+report_overleaf/
+report/Final_Report_Cloud_NPC.docx
+report/Final_Report_Cloud_NPC.md
+report/HCMUT_Cloud_NPC_Overleaf.zip
+scripts/generate_slides.py
+scripts/generate_final_report.py
 dashboard.zip

@@ -82,12 +82,12 @@ mini-project/
 │   ├── index.html                  # Live Chart.js dashboard + on-demand AWS pipeline trigger
 │   └── config.js                   # Auto-generated API Gateway endpoint config
 ├── report/
-│   ├── Final_Report_Cloud_NPC.pdf  # Compiled 23-page final report (HCMUT LaTeX template)
-│   └── HCMUT_Cloud_NPC_Overleaf.zip
-├── report_overleaf/                # Full LaTeX source (report.tex, graphics/, refs/)
-├── slides/                         # Final presentation slides & demo script
+│   └── Final_Report_Cloud_NPC.pdf  # Final 23-page report (HCMUT LaTeX template)
 ├── results/
-│   └── real_full/summary.json      # Verified analytics output on all 2,756,101 real events
+│   ├── real_full/summary.json      # Verified analytics output on all 2,756,101 real events
+│   ├── benchmark_results.csv       # 27-run AWS benchmark metrics
+│   ├── charts/                     # 300-DPI benchmark plots
+│   └── screenshots/                # AWS Console & live web evidence
 ├── data/
 │   └── .gitkeep                    # Place Kaggle events.csv here (excluded from Git)
 ├── requirements.txt                # Local Python dependencies (boto3, matplotlib)
