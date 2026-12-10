@@ -1,0 +1,456 @@
+\documentclass[oneside,final]{hcmut-report}
+
+% Encodings & symbols
+\usepackage{gensymb,textcomp}
+
+% Better tables & lists
+\usepackage{array,longtable,multicol,multirow,tabularx}
+\usepackage{enumitem}
+
+% Graphics & layout
+\usepackage{caption,float}
+\usepackage[export]{adjustbox}
+\usepackage{xcolor}
+\usepackage{xurl}
+\usepackage{needspace}
+\usepackage{placeins}
+
+% Smart cross-references
+\usepackage[nameinlink]{cleveref}
+
+% ==================== COVER PAGE CONFIGURATION ====================
+\deptname{Faculty of Computer Science and Engineering}
+\coursename{Cloud Computing (HK1 2026--2027)}
+\reporttype{Mini-Project Final Report}
+\title{Serverless E-Commerce Clickstream Analytics and Parallel Processing Using AWS Lambda}
+\advisor{& Assoc. Prof. Thoai Nam &}
+\stuname{%
+  & Nguyen Tan Hung & 2352439 \\
+  & Phan Tran Quoc Tuan & 2353273
+}
+\reportplace{Ho Chi Minh City}
+\reporttime{December 2026}
+
+\begin{document}
+\coverpage
+
+% ==================== PAGE 2: MEMBER LIST & WORKLOAD ====================
+\section*{Member List \& Workload (Group Cloud\_NPC)}
+\addcontentsline{toc}{section}{Member List \& Workload}
+
+\noindent
+This mini-project was completed collaboratively by both members of Group \textbf{Cloud\_NPC} with equal contribution (50\% / 50\%) across AWS cloud architecture, serverless deployment, empirical benchmarking, public web application engineering, and final documentation.
+
+\vspace{0.6em}
+{\renewcommand{\arraystretch}{1.35}
+\begin{center}
+  \begin{tabularx}{\linewidth}{@{}p{0.31\linewidth} >{\raggedright\arraybackslash}X@{}}
+    \toprule
+    \textbf{Member (ID $\cdot$ Share)} & \textbf{Main Responsibilities} \\
+    \midrule
+    \textbf{Nguyen Tan Hung}\newline 2352439 $\cdot$ 50\% &
+      AWS serverless architecture \& IaC (SAM, Step Functions ASL, \path{boto3} deployer); Lambda Worker, Aggregator, and Dashboard API backend; Amazon API Gateway HTTP API, least-privilege IAM roles \& CloudWatch telemetry; live AWS benchmarking (27 runs) \& cost modeling. \\
+    \addlinespace[0.5em]
+    \textbf{Phan Tran Quoc Tuan}\newline 2353273 $\cdot$ 50\% &
+      Retailrocket dataset exploration \& CSV batch partitioning; local and live AWS ground-truth accuracy verification (100\% exact match); interactive Chart.js web dashboard \& AWS Amplify Hosting deployment; 300-DPI benchmark visualization, final report \& slides. \\
+    \bottomrule
+  \end{tabularx}
+\end{center}}
+
+\vspace{1.0em}
+\subsection*{Project Summary \& Live Deployment}
+{\renewcommand{\arraystretch}{1.3}
+\begin{center}
+  \begin{tabularx}{\linewidth}{@{}l >{\raggedright\arraybackslash}X@{}}
+    \toprule
+    \textbf{Item} & \textbf{Details} \\
+    \midrule
+    \textbf{Course \& Instructor} & Cloud Computing (HK1 2026--2027) --- Assoc. Prof. Thoai Nam \\
+    \textbf{Cloud Region \& Stack} & AWS \texttt{ap-southeast-1} (S3, Step Functions, Lambda, API Gateway, Amplify, IAM, CloudWatch) \\
+    \textbf{Dataset Verified} & Retailrocket E-Commerce Clickstream (2,756,101 valid events, 139 days) \\
+    \textbf{Benchmark Scope} & 27 live AWS runs (6.31$\times$ median speedup; 238,913~ev/s highest median throughput at 2048~MB; peak single-run 243,644~ev/s) \\
+    \textbf{Public Web App} & \url{https://prod.d2k96i2vne9bym.amplifyapp.com/} \\
+    \bottomrule
+  \end{tabularx}
+\end{center}}
+
+% ==================== PAGE 3: ABSTRACT ====================
+\clearpage
+\section*{Abstract}
+\addcontentsline{toc}{section}{Abstract}
+
+Modern e-commerce platforms generate millions of clickstream events (\texttt{view}, \texttt{addtocart}, and \texttt{transaction}) that require scalable batch analytics without the operational overhead and idle billing of always-on servers. In this mini-project, we design, deploy, verify, and empirically benchmark a fully serverless Map-Reduce analytics pipeline and public web application on Amazon Web Services (AWS) using the real-world Retailrocket E-Commerce Dataset (2,756,101 events across 139 days)~\cite{retailrocket2015}. The pipeline partitions raw CSV records into independent batches in Amazon S3, orchestrates parallel AWS Lambda Workers via an AWS Step Functions Map State with dynamic concurrency control, merges partial JSON outputs via a Lambda Aggregator into a consolidated \texttt{summary.json}, and exposes live analytics, run history, and on-demand pipeline triggering through a publicly hosted web application built with Amazon API Gateway (HTTP API), a dedicated Lambda API backend, and AWS Amplify Hosting.
+
+All 27 controlled benchmark executions in AWS \texttt{ap-southeast-1} completed with 0 execution failures and 0 invalid rows. The verified full-dataset AWS output matched the local ground truth exactly across all compared aggregate metrics. Our measurements reveal three core Cloud Computing findings: (1) increasing concurrency from 1 to 10 cuts median workflow latency from 101.77~s to 16.12~s (6.31$\times$ measured median speedup, 170,974 events/s) while keeping estimated on-demand compute/orchestration cost nearly constant at $\approx$\$0.0030/run under our cost model, with sub-linear efficiency consistent with Amdahl's Law~\cite{amdahl1967} due to the $\approx$5.1~s sequential Aggregator; (2) overly fine batch partitioning (10,000 rows/batch, 50 batches) is 1.69$\times$ slower and incurs approximately 6.5$\times$ higher estimated cost under our cost model than 100,000-row batches due to Step Functions transition overhead and S3 fan-in latency; and (3) manual Lambda memory tuning from 512~MB to 1024~MB halves median worker latency (3,109~ms to 1,569~ms) at nearly identical estimated cost (\$0.00297 vs.\ \$0.00298), while CloudWatch telemetry (\texttt{Max Memory Used = 114~MB} in the inspected 2048~MB invocation) is consistent with AWS Lambda's memory-proportional vCPU allocation~\cite{aws_lambda_docs}.
+
+\vspace{1em}
+\noindent\textbf{Keywords:} Serverless Computing, AWS Lambda, AWS Step Functions, Map-Reduce, Clickstream Analytics, Amdahl's Law, Lambda Memory Tuning, Amazon API Gateway, AWS Amplify.
+
+\clearpage
+\tableofcontents
+\listoffigures
+\listoftables
+
+\clearpage
+% ==================== SECTION 1 ====================
+\section{Introduction \& Problem Statement}\label{sec:intro}
+
+\subsection{Motivation \& Cloud Computing Context}
+Clickstream logs record fine-grained user behavior on e-commerce websites. Processing millions of historical records sequentially on a single host is slow, difficult to scale horizontally, and economically inefficient for periodic analytical workloads where virtual machines would remain idle between jobs~\cite{comer2021cloud}. Serverless Computing (Function-as-a-Service, FaaS) eliminates server administration while providing elastic concurrency and millisecond-level pay-per-use billing.
+
+However, serverless data processing introduces distinct systems trade-offs: container cold starts, orchestration state-transition fees, object-storage I/O latency, sequential reduction bottlenecks (Amdahl's Law), and the coupling of virtual CPU (vCPU) allocation to function memory. This project evaluates these trade-offs empirically on live AWS infrastructure.
+
+\subsection{Research Questions}
+\begin{enumerate}[label=\textbf{RQ\arabic*:}, leftmargin=*]
+  \item \textbf{Parallel Scalability:} How do end-to-end workflow runtime, throughput (events/s), parallel efficiency, and estimated cost change when AWS Lambda concurrency scales from 1 to 5 and 10 workers?
+  \item \textbf{Batch Granularity \& Overhead:} How does batch size (10,000 vs.\ 50,000 vs.\ 100,000 rows/batch) impact invocation count, Step Functions orchestration cost, Aggregator fan-in latency, and total execution time?
+  \item \textbf{Memory--vCPU Tuning:} How does configuring 512~MB, 1024~MB, or 2048~MB of memory on Lambda Workers affect execution latency, actual RAM consumption, and cost--performance efficiency?
+\end{enumerate}
+
+\subsection{Scope \& Explicit Non-Goals}
+The scope of this mini-project centers strictly on Cloud Computing architecture and empirical serverless benchmarking over the Retailrocket \texttt{events.csv} log: preprocessing, batch partitioning, S3 storage, Step Functions Map orchestration, parallel Lambda execution, aggregation, 100\% ground-truth verification, cost modeling, and a publicly hosted serverless web application (API Gateway HTTP API + Lambda API + AWS Amplify Hosting) supporting live analytics inspection and on-demand pipeline execution. Features intentionally outside scope include multi-user account management, real-time streaming ingestion (Kinesis/Kafka), recommender-system machine learning, cross-batch unique-visitor cohort funnels, and joining auxiliary \texttt{item\_properties} tables.
+
+% ==================== SECTION 2 ====================
+\section{Dataset Characterization \& Preprocessing}\label{sec:dataset}
+
+\subsection{Retailrocket E-Commerce Clickstream Dataset}
+We evaluate our system on the open Kaggle Retailrocket E-Commerce Dataset (\texttt{events.csv}, 94.2~MB)~\cite{retailrocket2015}, containing anonymized user interactions collected over 139 days (May 3, 2015 to September 18, 2015). Each row has five columns: \texttt{timestamp} (Unix epoch in milliseconds), \texttt{visitorid}, \texttt{event} (\texttt{view}, \texttt{addtocart}, or \texttt{transaction}), \texttt{itemid}, and \texttt{transactionid}. \Cref{tab:dataset} summarizes the verified statistics computed over the full dataset.
+
+\begin{table}[H]
+  \centering
+  \caption{Verified Retailrocket \texttt{events.csv} dataset statistics (UTC).}
+  \label{tab:dataset}
+  \begin{tabularx}{\linewidth}{l X}
+    \toprule
+    \textbf{Dataset Metric} & \textbf{Verified Value (UTC)} \\
+    \midrule
+    Total Valid Events & 2,756,101 (0 malformed rows) \\
+    Time Coverage & 2015-05-03 to 2015-09-18 (139 days) \\
+    Product Views (\texttt{view}) & 2,664,312 (96.67\%) \\
+    Add to Cart (\texttt{addtocart}) & 69,332 (2.52\%) \\
+    Transactions (\texttt{transaction}) & 22,457 (0.81\%) \\
+    Transaction / View Event Ratio & 0.84\% (event ratio, not unique-visitor conversion rate) \\
+    Top 3 Viewed Items & \texttt{\#187946} (3,410), \texttt{\#461686} (2,539), \texttt{\#5411} (2,325) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Batch Partitioning \& Ground-Truth Methodology}
+Our preprocessing script (\texttt{scripts/prepare\_batches.py}) streams \texttt{events.csv} row-by-row, enforces the same validation rules as the AWS Lambda Worker, splits records into self-contained CSV batches with headers, and emits a local \texttt{\_ground\_truth.json} baseline for 1:1 accuracy checks. Four batch sets (93 CSV files total) were uploaded to Amazon S3 to isolate one variable per experiment (\Cref{tab:batches}).
+
+\begin{table}[H]
+  \centering
+  \caption{Batch sets uploaded to Amazon S3 for the three controlled experiments.}
+  \label{tab:batches}
+  \adjustbox{max width=\linewidth}{%
+  \begin{tabular}{l r r r l}
+    \toprule
+    \textbf{S3 Prefix} & \textbf{Rows} & \textbf{Batch Size} & \textbf{Batches} & \textbf{Experimental Purpose} \\
+    \midrule
+    \texttt{input/full\_100k/} & 2,756,101 & 100,000 & 28 & Exp 1 (Concurrency) \& Exp 3 (Memory) \\
+    \texttt{input/exp2\_10k/}  & 500,000   & 10,000  & 50 & Exp 2 (Fine-grained batch overhead) \\
+    \texttt{input/exp2\_50k/}  & 500,000   & 50,000  & 10 & Exp 2 (Medium batch balance) \\
+    \texttt{input/exp2\_100k/} & 500,000   & 100,000 & 5  & Exp 2 (Coarse-grained batch) \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+% ==================== SECTION 3 ====================
+\section{AWS Serverless Architecture}\label{sec:arch}
+
+\Cref{fig:arch} presents the end-to-end serverless system architecture deployed in AWS \texttt{ap-southeast-1} (Singapore), separating the offline Map-Reduce batch processing layer from the public HTTPS web and API layer while keeping Amazon S3 strictly private.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.98\linewidth]{graphics/00_aws_architecture.png}
+  \caption[End-to-end AWS Serverless Architecture (\texttt{ap-southeast-1}).]{End-to-end AWS serverless architecture deployed in \texttt{ap-southeast-1}, integrating the Step Functions Map-Reduce compute pipeline, private Amazon S3 storage, and the public Amplify + API Gateway + Lambda API web tier.}
+  \label{fig:arch}
+\end{figure}
+
+\subsection{Map-Reduce Serverless Pipeline}
+The batch analytics pipeline relies exclusively on managed serverless services with zero idle compute:
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Amazon S3 (\path{retailrocket-cloud-npc}):} Private bucket (all Public Access Block flags enabled) storing input CSV batches under \path{input/} and isolating each execution by \path{run_id} under \path{output/<run_id>/partials/} and \path{output/<run_id>/summary.json} (\Cref{fig:s3}).
+  \item \textbf{AWS Step Functions (\path{retailrocket-parallel-workflow}):} Standard Workflow orchestrating an Inline \texttt{Map} state (\path{ProcessBatchesInParallel}) whose dynamic concurrency parameter (\path{MaxConcurrencyPath}) is bound to \path{$.max_concurrency}~\cite{aws_sfn_docs}, with exponential-backoff retry (3 attempts, backoff rate 2.0), followed by \path{AggregateResults} (\Cref{fig:sfn}).
+  \item \textbf{Lambda Worker (\path{retailrocket-clickstream-worker}):} Python 3.12 function that reads one S3 CSV batch, validates records, computes event totals, UTC hourly/daily distributions, and item view counts, writes a partial JSON to S3, and returns lightweight metadata to Step Functions (staying well under the 256~KB state payload limit).
+  \item \textbf{Lambda Aggregator (\path{retailrocket-clickstream-aggregator}):} Reads all partial JSON files for the active \path{run_id}, merges additive counters without loading raw CSVs, extracts the global Top 10 viewed items, records worker timing statistics, and writes \path{summary.json}.
+  \item \textbf{IAM \& CloudWatch:} Separate least-privilege IAM roles restrict pipeline Lambdas to the project S3 bucket and CloudWatch Logs, and restrict Step Functions to invoking only the two pipeline Lambdas. CloudWatch logs \texttt{Duration}, \texttt{Billed Duration}, \texttt{Init Duration}, and \texttt{Max Memory Used}.
+\end{itemize}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.64\linewidth]{graphics/02_aws_step_functions.png}
+  \caption[AWS Step Functions Graph View (28-batch Map-Reduce run).]{AWS Step Functions Graph View for a completed 28-batch parallel Map-Reduce run (\texttt{Iteration \#27}, 0-indexed), with both \texttt{ProcessBatchesInParallel} and \texttt{AggregateResults} succeeded.}
+  \label{fig:sfn}
+\end{figure}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.92\linewidth]{graphics/01_aws_s3.png}
+  \caption[Private Amazon S3 bucket (\texttt{retailrocket-cloud-npc}) layout.]{Private Amazon S3 bucket (\texttt{retailrocket-cloud-npc}) storing isolated execution outputs under \texttt{partials/} and consolidated \texttt{summary.json} (5.2~KB).}
+  \label{fig:s3}
+\end{figure}
+
+\FloatBarrier
+\subsection{Public Serverless Web \& API Layer}
+To expose analytics and on-demand pipeline control publicly over HTTPS while keeping the Amazon S3 bucket strictly private (\textit{Block Public Access} enabled), we extended the architecture with a 100\% serverless web and API tier:
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Dashboard API Lambda (\texttt{retailrocket-dashboard-api}):} A Python 3.12 function (256~MB RAM, 30~s timeout, \texttt{lambdas/api/lambda\_function.py}) bound to a dedicated least-privilege IAM role (\texttt{retailrocket-api-exec-role}) granting read-only S3 access (\texttt{s3:GetObject}, \texttt{s3:ListBucket}) plus scoped \texttt{states:StartExecution} and \texttt{states:DescribeExecution} permissions strictly on \texttt{retailrocket-parallel-workflow}.
+  \item \textbf{Amazon API Gateway HTTP API (\texttt{retailrocket-dashboard-http-api}):} Exposes six RESTful endpoints (\Cref{tab:api_endpoints}) via \texttt{AWS\_PROXY} (Payload Format v2.0)~\cite{aws_apigw_docs}, enforcing origin-locked CORS, stage-level rate throttling (5~req/s, burst 10), and optional \texttt{RUN\_PASSCODE} verification (constant-time \texttt{hmac.compare\_digest}) on \texttt{POST /run} to prevent unauthorized execution abuse.
+  \item \textbf{AWS Amplify Hosting:} Serves the frontend bundle (\texttt{dashboard/index.html} and auto-generated \texttt{dashboard/config.js}) globally over HTTPS with managed TLS at \url{https://prod.d2k96i2vne9bym.amplifyapp.com/}~\cite{aws_amplify_docs}.
+\end{itemize}
+
+\begin{table}[H]
+  \centering
+  \caption{RESTful endpoints exposed by \texttt{retailrocket-dashboard-http-api} (API Gateway HTTP API v2).}
+  \label{tab:api_endpoints}
+  \begin{tabularx}{\linewidth}{l l X}
+    \toprule
+    \textbf{Method} & \textbf{Route} & \textbf{Serverless Backend Behavior} \\
+    \midrule
+    \texttt{GET}  & \texttt{/health}     & Returns service health, AWS region, and passcode status. \\
+    \texttt{GET}  & \texttt{/runs}       & Lists completed \texttt{output/<run\_id>/summary.json} runs (newest first) and allowed datasets. \\
+    \texttt{GET}  & \texttt{/summary}    & Reads the latest or specified (\texttt{?run\_id=...}) \texttt{summary.json} from private S3. \\
+    \texttt{GET}  & \texttt{/benchmarks} & Serves \texttt{results/benchmark\_results.json} for interactive performance charts. \\
+    \texttt{POST} & \texttt{/run}        & Validates passcode, dataset allowlist, and concurrency (1--10), then calls Step Functions \texttt{StartExecution}. \\
+    \texttt{GET}  & \texttt{/status}     & Verifies that the execution ARN belongs to the project state machine and polls Step Functions \texttt{DescribeExecution} (\texttt{workflow\_ms}). \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% ==================== SECTION 4 ====================
+\section{Implementation, Verification \& Dashboard}\label{sec:impl}
+
+\subsection{Minimal-Dependency Runtime \& Infrastructure-as-Code}
+All three Lambda functions (\texttt{worker}, \texttt{aggregator}, and \texttt{dashboard-api}) rely solely on the Python 3.12 standard library (\texttt{csv}, \texttt{io}, \texttt{json}, \texttt{collections.Counter}, \texttt{datetime}, \texttt{hmac}) and the pre-installed \texttt{boto3} SDK. Avoiding external native packages (\texttt{pandas}/\texttt{numpy}) keeps deployment archives under 4~KB, and CloudWatch telemetry showed low initialization latency (\texttt{Init Duration = 80.81~ms} in the inspected invocation, \Cref{fig:cw}). Reproducible provisioning is supported by both an AWS SAM template (\path{infrastructure/template.yaml}) and a one-command \texttt{boto3} deployment script (\path{scripts/deploy_to_aws.py}).
+
+\subsection{Three-Stage Accuracy Verification}
+Correctness was verified at three stages: (1) a synthetic 150,000-row test injecting 300 malformed rows (\path{test_local_pipeline.py}) passed with exact agreement; (2) full local execution across all 28 real batches (\path{verify_real_dataset.py}) matched \texttt{\_ground\_truth.json} exactly; and (3) the downloaded live AWS full-dataset output (\path{results/aws_full_summary.json}, run \path{memory-b100000-c5-m2048-r3-20261209T131703}) achieved exact agreement with the local reference across all verified aggregate metrics (\texttt{total\_events}, \texttt{view}/\texttt{addtocart}/\texttt{transaction} counts, UTC hourly/daily counters, and global Top 10 viewed items). All 27 benchmark executions also completed with 0 execution failures and 0 invalid rows.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.96\linewidth]{graphics/03_aws_cloudwatch_logs.png}
+  \caption[CloudWatch Logs for \texttt{retailrocket-clickstream-worker} (2048~MB).]{Amazon CloudWatch Logs for \texttt{retailrocket-clickstream-worker} (2048~MB) confirming Python 3.12 cold start (\texttt{Init Duration = 80.81~ms}), 100,000 valid events processed, and actual RAM usage (\texttt{Max Memory Used = 114~MB}).}
+  \label{fig:cw}
+\end{figure}
+
+\Needspace{6\baselineskip}
+\subsection{Public Serverless Web Application \& Live Pipeline Control}
+The frontend dashboard (\path{dashboard/index.html}) is deployed publicly on AWS Amplify Hosting at \url{https://prod.d2k96i2vne9bym.amplifyapp.com/} and provisioned end-to-end via \path{scripts/deploy_to_aws.py} (\texttt{-{-}deploy-frontend}), which automatically writes the API Gateway endpoint into \path{dashboard/config.js}, uploads the bundle to Amplify, and locks API CORS to the live Amplify HTTPS origin.
+
+Upon loading, the browser automatically queries \texttt{/health}, \texttt{/runs}, \texttt{/summary}, and \texttt{/benchmarks} via HTTP \texttt{GET}, displaying a green \texttt{LIVE $\cdot$ AWS (ap-southeast-1)} indicator and populating all 28 AWS runs in the Run History selector. Authorized users can choose a dataset slice (e.g., 500k rows across 5 batches for a $\approx$4--5~s live demo, or the full 2.75M-row dataset) and concurrency level (1, 5, or 10), enter the run passcode, and click \textbf{Run on AWS}. The UI invokes \texttt{POST /run}, polls \texttt{GET /status} every 2~seconds with a live elapsed timer until Step Functions reports \texttt{SUCCEEDED}, and immediately refreshes all Chart.js visualizations with the newly generated \texttt{summary.json}. Local JSON upload buttons remain available as an offline fallback.
+
+\Cref{fig:web_live} shows the live public web application after executing an on-demand 500,000-row batch run (\path{web-exp2_100k-c5-20261210T193130Z}) directly from the browser. \Cref{fig:dash_sum} illustrates the full 2,756,101-event analytics output loaded from the verified AWS \texttt{summary.json} file (peaking between 16:00 and 22:00 UTC). The complete 27-run benchmark telemetry table is presented in print-legible form in Appendix~\ref{app:benchmarks}.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.94\linewidth]{graphics/04_live_web_dashboard.png}
+  \caption[Public AWS Amplify web dashboard connected live to API Gateway.]{Publicly hosted AWS Amplify web application (\url{https://prod.d2k96i2vne9bym.amplifyapp.com/}) connected live to API Gateway (\texttt{LIVE $\cdot$ AWS (ap-southeast-1)}), showing the Run History selector, on-demand Step Functions trigger panel, and results from a live web-triggered 500k-row execution.}
+  \label{fig:web_live}
+\end{figure}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.92\linewidth]{graphics/summary.png}
+  \caption[Dashboard displaying verified full-dataset AWS \texttt{summary.json}.]{Dashboard view loaded with the verified full-dataset AWS \texttt{summary.json} (2,756,101 events, 28 batches, Avg Worker 895.4~ms, Aggregator 4,862.16~ms).}
+  \label{fig:dash_sum}
+\end{figure}
+
+\FloatBarrier
+% ==================== SECTION 5 ====================
+\section{Experimental Setup \& Performance Evaluation}\label{sec:eval}
+
+All 27 benchmark runs were executed on December 9, 2026 in AWS \texttt{ap-southeast-1} via \path{scripts/run_benchmark.py}. Each experimental configuration group was repeated three times. The first repeat (\texttt{r1}) consistently exhibited higher latency than subsequent repeats (\texttt{r2}--\texttt{r3}), potentially reflecting cold-start and initialization overhead; individual invocations were not systematically classified as cold or warm. Every run succeeded with 0 errors. \Cref{tab:exp_matrix} summarizes the 9 experimental configuration groups (note that the 512~MB, Concurrency = 5 baseline appears in both Exp 1 and Exp 3); we report the median of 3 repeats in all evaluation tables and provide the complete 27-run dataset in Appendix~\ref{app:benchmarks}.
+
+\begin{table}[!htbp]
+  \centering
+  \caption{Summary of the 27 live AWS benchmark runs across Experiments 1--3.}
+  \label{tab:exp_matrix}
+  \small
+  \setlength{\tabcolsep}{5pt}
+  \begin{tabularx}{\linewidth}{@{}l >{\raggedright\arraybackslash}X r r r@{}}
+    \toprule
+    \textbf{Experiment} & \textbf{Varied Parameter} & \textbf{Groups} & \textbf{Repeats} & \textbf{Runs} \\
+    \midrule
+    Exp 1: Parallelism       & Concurrency (1, 5, 10)          & 3 & 3 & 9 \\
+    Exp 2: Batch Granularity & Batch Size (10k, 50k, 100k)     & 3 & 3 & 9 \\
+    Exp 3: Memory Tuning     & Worker RAM (512, 1024, 2048~MB) & 3 & 3 & 9 \\
+    \midrule
+    \textbf{Total}           &                                 & \textbf{9} & --- & \textbf{27} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\Needspace{8\baselineskip}
+\subsection{Experiment 1: Parallelism, Speedup \& Amdahl's Law}
+Fixing the full dataset (2,756,101 rows, 28 batches of up to 100k rows each: 27 $\times$ 100,000 + 56,101) and worker RAM at 512~MB, we varied Step Functions \texttt{MaxConcurrency} across 1, 5, and 10 (\Cref{tab:exp1}, \Cref{fig:exp1}).
+
+\begin{table}[H]
+  \centering
+  \caption[Experiment 1: Parallelism across Concurrency = 1, 5, and 10.]{Experiment 1 results: Parallelism across Concurrency = 1, 5, and 10 (median of 3 runs, 512~MB RAM).}
+  \label{tab:exp1}
+  \adjustbox{max width=\linewidth}{%
+  \begin{tabular}{c r r r r r r r}
+    \toprule
+    \textbf{Conc.} & \textbf{Workflow} & \textbf{Speedup} & \textbf{Efficiency} & \textbf{Avg Worker} & \textbf{Aggregator} & \textbf{Throughput} & \textbf{Est. Cost} \\
+    \midrule
+    1  & 101.77~s & 1.00$\times$ & 100.0\% & 3,256~ms & 5,329~ms & 27,081~ev/s  & \$0.00301 \\
+    5  & 25.91~s  & 3.93$\times$ & 78.6\%  & 3,223~ms & 5,027~ms & 106,393~ev/s & \$0.00300 \\
+    10 & 16.12~s  & 6.31$\times$ & 63.1\%  & 3,227~ms & 5,108~ms & 170,974~ev/s & \$0.00300 \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.96\linewidth]{graphics/exp1_concurrency.png}
+  \caption[Experiment 1: Runtime, speedup, and throughput vs.\ concurrency.]{Experiment 1: Workflow runtime, parallel speedup vs.\ ideal linear scaling, and throughput across Concurrency = 1, 5, and 10.}
+  \label{fig:exp1}
+\end{figure}
+
+\noindent\textbf{Analysis:}
+\begin{itemize}[leftmargin=*]
+  \item \textbf{6.31$\times$ speedup at nearly constant modeled cost:} Increasing Step Functions \texttt{MaxConcurrency} from 1 to 10 cuts median workflow runtime from 101.77~s to 16.12~s while estimated cost stays flat at $\approx$\$0.00300/run under our cost model, illustrating serverless pay-per-use elasticity.
+  \item \textbf{Amdahl's Law \& idealized batch grouping:} By Amdahl's Law~\cite{amdahl1967}, maximum speedup for a program with sequential fraction $s$ across $P$ workers is bounded by:
+  \begin{equation}\label{eq:amdahl}
+    S(P) = \frac{1}{s + \frac{1 - s}{P}}
+  \end{equation}
+  Approximating the sequential baseline from the $P=1$ median Aggregator ($s \approx 5.2\%$ via $5.33 / 101.77$, rising to 32\% of measured runtime at $P=10$), Amdahl's model predicts $S(5) \approx 4.13$ (measured 3.93) and $S(10) \approx 6.80$ (measured 6.31). Additional orchestration, scheduling, and idealized batch-grouping effects ($\lceil 28/10 \rceil = 3$ groups if batches have similar duration) explain why parallel efficiency declines from 78.6\% ($P=5$) to 63.1\% ($P=10$).
+  \item \textbf{First-run latency tail:} At \texttt{MaxConcurrency = 10}, the first repeat (\texttt{r1}) exhibited higher maximum worker (4,934~ms) and workflow (17.61~s) latencies than subsequent repeats (\texttt{r2}/\texttt{r3}: $\approx$3,392~ms worker, 16.12~s / 15.87~s workflow). This pattern may reflect cold-start and initialization overhead, although other sources of cloud performance variability cannot be excluded.
+\end{itemize}
+
+\Needspace{8\baselineskip}
+\subsection{Experiment 2: Batch Granularity \& Orchestration Overhead}
+Fixing a 500,000-row slice, Concurrency = 5, and RAM = 512~MB, we varied batch size across 10k, 50k, and 100k rows (\Cref{tab:exp2}, \Cref{fig:exp2}).
+
+\begin{table}[H]
+  \centering
+  \caption[Experiment 2: Impact of batch size over 500,000 events.]{Experiment 2 results: Impact of batch size over 500,000 events (Concurrency = 5, 512~MB RAM).}
+  \label{tab:exp2}
+  \adjustbox{max width=\linewidth}{%
+  \begin{tabular}{r r r r r r r}
+    \toprule
+    \textbf{Batch Size} & \textbf{Batches} & \textbf{Workflow} & \textbf{Avg Worker} & \textbf{Aggregator} & \textbf{Throughput} & \textbf{Est. Cost} \\
+    \midrule
+    10,000  & 50 & 7.33~s & 317~ms   & 2,305~ms & 68,231~ev/s  & \$0.00401 \\
+    50,000  & 10 & 4.76~s & 1,534~ms & 984~ms   & 104,976~ev/s & \$0.00099 \\
+    100,000 & 5  & 4.33~s & 3,136~ms & 806~ms   & 115,420~ev/s & \$0.00061 \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.96\linewidth]{graphics/exp2_batch_size.png}
+  \caption[Experiment 2: Effect of batch granularity on runtime and cost.]{Experiment 2: Effect of batch granularity (10k, 50k, 100k rows/batch) on (a) workflow vs.\ average worker runtime and (b) estimated on-demand cost per run (mUSD/run; 1~mUSD = \$0.001).}
+  \label{fig:exp2}
+\end{figure}
+
+\noindent\textbf{Analysis:} Over-partitioning into 50 small batches (10k rows) is \textbf{1.69$\times$ slower} (7.33~s vs.\ 4.33~s) and incurs \textbf{approximately 6.5$\times$ higher estimated cost under our cost model} (\$0.00401 vs.\ \$0.00061) than 5 batches of 100k rows. The adopted transition-count model assigns approximately 8.1$\times$ as many transitions to 50 batches as to 5 batches, and the Aggregator must execute 50 sequential S3 GET requests (2,305~ms vs.\ 806~ms).
+
+\Needspace{8\baselineskip}
+\subsection{Experiment 3: Lambda Memory \& vCPU Tuning}
+Fixing the full 2.75M dataset (28 batches of up to 100k rows each) and Concurrency = 5, we manually evaluated Worker RAM at 512~MB, 1024~MB, and 2048~MB (\Cref{tab:exp3}, \Cref{fig:exp3}).
+
+\begin{table}[H]
+  \centering
+  \caption[Experiment 3: AWS Lambda Memory Tuning (512, 1024, 2048~MB).]{Experiment 3 results: Manual AWS Lambda memory tuning across 512, 1024, and 2048~MB (Concurrency = 5).}
+  \label{tab:exp3}
+  \adjustbox{max width=\linewidth}{%
+  \begin{tabular}{c r r r r r r}
+    \toprule
+    \textbf{Worker RAM} & \textbf{Workflow} & \textbf{Avg Worker} & \textbf{Worker Speedup} & \textbf{Aggregator} & \textbf{Throughput} & \textbf{Est. Cost} \\
+    \midrule
+    512~MB  & 25.04~s & 3,109~ms & 1.00$\times$ & 4,648~ms & 110,068~ev/s & \$0.00297 \\
+    1024~MB & 15.48~s & 1,569~ms & 1.98$\times$ & 4,693~ms & 178,043~ev/s & \$0.00298 \\
+    2048~MB & 11.54~s & 895~ms   & 3.47$\times$ & 4,703~ms & 238,913~ev/s & \$0.00308 \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.96\linewidth]{graphics/exp3_memory_cost.png}
+  \caption[Experiment 3: Worker latency reduction vs.\ estimated cost.]{Experiment 3: Worker latency reduction vs.\ estimated cost (1~mUSD = \$0.001) across 512~MB, 1024~MB, and 2048~MB allocations.}
+  \label{fig:exp3}
+\end{figure}
+
+\noindent\textbf{Analysis:} CloudWatch telemetry (\Cref{fig:cw}) shows actual worker RAM usage of \textbf{114~MB} even under a 2048~MB allocation. Doubling memory from 512~MB to 1024~MB cuts median worker execution time by 1.98$\times$ (3,109~ms to 1,569~ms) and total workflow latency by 38\% at nearly identical estimated cost (\$0.00297 vs.\ \$0.00298), which is consistent with AWS Lambda's memory-proportional vCPU allocation~\cite{aws_lambda_docs}. Increasing to 2048~MB achieves the highest median throughput of 238,913~ev/s (11.54~s median workflow; peak single-run 243,644~ev/s in \texttt{r2}) for +3.7\% estimated cost, with diminishing returns as single-threaded Python execution approaches one full vCPU and fixed S3 I/O remains unchanged.
+
+% ==================== SECTION 6 ====================
+\section{Cost Governance \& Recommended Configurations}\label{sec:cost}
+Estimated on-demand compute and orchestration costs in \path{scripts/run_benchmark.py} are modeled from AWS \texttt{ap-southeast-1} x86\_64 rates~\cite{aws_lambda_pricing,aws_sfn_pricing} (Lambda: \$0.0000166667/GB-s and \$0.20/1M requests; Step Functions Standard: \$0.000025/transition) using internal handler duration and a heuristic transition-count approximation ($4 + 3N_{\text{batches}}$), excluding S3 request/storage charges. The reported costs are comparative model-based estimates rather than actual AWS billing measurements: the transition-count approximation may overestimate Inline Map orchestration charges, handler durations may differ from Lambda billed durations, and S3 charges are excluded; therefore, cost ratios should be interpreted within the assumptions of this model. Under this model, the entire 27-run suite (54.11~million cumulative processed rows) has a combined estimated compute and orchestration cost of \textbf{\$0.0715~USD} (potentially covered by applicable AWS Free Tier allowances, as is the public web tier). To guard against unsolicited usage, the public API enforces API Gateway throttling (5~req/s, burst 10) and \texttt{RUN\_PASSCODE} verification on \texttt{POST /run}, complemented by a \$5/month AWS Budget Alert (billing notification) and scheduled post-submission resource teardown.
+
+Among the tested full-dataset configurations, \textbf{2048~MB at Concurrency = 5} achieved the lowest median workflow latency (11.54~s, 238,913~ev/s), while \textbf{1024~MB at Concurrency = 5} improved latency by 38\% over 512~MB at nearly identical estimated cost, and \textbf{100,000-row batches} outperformed smaller batches on the 500k slice. Combining higher worker memory (1024~MB or 2048~MB) with Concurrency = 10 remains a promising candidate configuration for future validation.
+
+% ==================== SECTION 7 ====================
+\section{Limitations \& Future Work}\label{sec:limits}
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Aggregator S3 Fan-In Bottleneck:} In \path{aws_full_summary.json}, the 512~MB Aggregator spent 4,862~ms total (2,822~ms merging counters and $\approx$2,040~ms performing sequential S3 GET/PUT calls). Parallelizing S3 downloads via \texttt{ThreadPoolExecutor} and raising Aggregator RAM to 1024~MB is a key optimization candidate to evaluate in future work.
+  \item \textbf{Large-Scale Orchestration:} Scaling to much larger batch counts motivates migrating from Step Functions Inline Map (subject to 256~KB payload, concurrency, and execution-history limits) to \textbf{Step Functions Distributed Map} reading directly from an S3 prefix.
+  \item \textbf{Stateful Cross-Batch Analytics:} Approximate distinct-visitor cardinality can be added via HyperLogLog sketches, whereas exact unique-visitor counts and time-ordered conversion funnels can be supported via visitor-keyed partitioning or SQL engines such as Amazon Athena (combining \texttt{COUNT(DISTINCT)} with event-sequence logic).
+  \item \textbf{Experimental Methodology Limitations:} The evaluation uses three repeats per configuration group on a single dataset, varying one parameter at a time (so multi-parameter interactions and a global optimum remain unverified). Reported costs are model-based estimates rather than AWS billing records, and fault recovery under injected failures was not evaluated in this benchmark suite.
+\end{itemize}
+
+% ==================== SECTION 8 ====================
+\Needspace{12\baselineskip}
+\section{Conclusion}\label{sec:conclusion}
+We designed, deployed, verified, and benchmarked an end-to-end Serverless Parallel Clickstream Analytics pipeline and public AWS Amplify web application using S3, Step Functions Map, AWS Lambda, API Gateway HTTP API, IAM, and CloudWatch. Across 2.75~million real Retailrocket events and 27 live AWS executions, the verified full-dataset AWS output matched local ground truth exactly on all compared aggregate metrics, achieving 6.31$\times$ measured median speedup at nearly constant modeled cost, 238,913~events/s highest median throughput at 2048~MB (peak 243,644~ev/s), and empirical trends consistent with Amdahl's Law, batch-granularity orchestration overhead, first-run latency effects, and Lambda memory-proportional vCPU scaling.
+
+\clearpage
+\bibliographystyle{plainnat}
+\bibliography{refs/references}
+
+\clearpage
+\appendix
+\section{Complete 27-Run AWS Benchmark Dataset}\label{app:benchmarks}
+\Cref{tab:raw27} lists all 27 live AWS executions recorded in \path{results/benchmark_results.csv} on December 9, 2026 (\texttt{ap-southeast-1}, 0 invalid rows across every run).
+
+{\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{l c r r r r r r r r}
+  \caption{Complete 27-run AWS Step Functions benchmark telemetry (\texttt{ap-southeast-1}).}\label{tab:raw27} \\
+  \toprule
+  \textbf{Exp.} & \textbf{Rep} & \textbf{Batch} & \textbf{Conc} & \textbf{RAM} & \textbf{WF (ms)} & \textbf{Worker (ms)} & \textbf{Agg (ms)} & \textbf{Thru (ev/s)} & \textbf{Cost (\$)} \\
+  \midrule
+  \endfirsthead
+  \toprule
+  \textbf{Exp.} & \textbf{Rep} & \textbf{Batch} & \textbf{Conc} & \textbf{RAM} & \textbf{WF (ms)} & \textbf{Worker (ms)} & \textbf{Agg (ms)} & \textbf{Thru (ev/s)} & \textbf{Cost (\$)} \\
+  \midrule
+  \endhead
+  \bottomrule
+  \endfoot
+  concurrency & r1 & 100k &  1 &  512 & 106,862 & 3,341.45 & 6,949.22 &  25,791 & 0.003043 \\
+  concurrency & r2 & 100k &  1 &  512 & 101,344 & 3,244.17 & 5,329.08 &  27,196 & 0.003007 \\
+  concurrency & r3 & 100k &  1 &  512 & 101,774 & 3,255.99 & 5,158.26 &  27,081 & 0.003009 \\
+  concurrency & r1 & 100k &  5 &  512 &  27,627 & 3,464.29 & 5,061.90 &  99,761 & 0.003056 \\
+  concurrency & r2 & 100k &  5 &  512 &  25,905 & 3,221.94 & 4,989.53 & 106,393 & 0.002999 \\
+  concurrency & r3 & 100k &  5 &  512 &  25,751 & 3,223.33 & 5,027.04 & 107,029 & 0.003000 \\
+  concurrency & r1 & 100k & 10 &  512 &  17,609 & 3,508.93 & 5,108.41 & 156,517 & 0.003067 \\
+  concurrency & r2 & 100k & 10 &  512 &  16,120 & 3,218.11 & 5,296.65 & 170,974 & 0.003001 \\
+  concurrency & r3 & 100k & 10 &  512 &  15,870 & 3,227.18 & 5,092.44 & 173,667 & 0.003001 \\
+  \midrule
+  batch\_size & r1 &  10k &  5 &  512 &  10,857 &   479.51 & 3,556.35 &  46,053 & 0.004090 \\
+  batch\_size & r2 &  10k &  5 &  512 &   7,328 &   316.62 & 2,304.77 &  68,231 & 0.004011 \\
+  batch\_size & r3 &  10k &  5 &  512 &   7,159 &   311.31 & 2,248.50 &  69,842 & 0.004009 \\
+  batch\_size & r1 &  50k &  5 &  512 &   6,298 & 2,226.03 &   983.60 &  79,390 & 0.001046 \\
+  batch\_size & r2 &  50k &  5 &  512 &   4,763 & 1,533.60 & 1,014.87 & 104,976 & 0.000988 \\
+  batch\_size & r3 &  50k &  5 &  512 &   4,620 & 1,510.76 &   981.64 & 108,225 & 0.000986 \\
+  batch\_size & r1 & 100k &  5 &  512 &   5,990 & 4,555.20 &   840.35 &  83,472 & 0.000673 \\
+  batch\_size & r2 & 100k &  5 &  512 &   4,277 & 3,136.45 &   763.11 & 116,904 & 0.000613 \\
+  batch\_size & r3 & 100k &  5 &  512 &   4,332 & 3,111.52 &   805.61 & 115,420 & 0.000613 \\
+  \midrule
+  memory      & r1 & 100k &  5 &  512 &  27,333 & 3,376.38 & 4,919.99 & 100,834 & 0.003035 \\
+  memory      & r2 & 100k &  5 &  512 &  24,938 & 3,108.56 & 4,647.96 & 110,518 & 0.002970 \\
+  memory      & r3 & 100k &  5 &  512 &  25,040 & 3,100.59 & 4,618.17 & 110,068 & 0.002968 \\
+  memory      & r1 & 100k &  5 & 1024 &  16,511 & 1,708.53 & 4,692.74 & 166,925 & 0.003042 \\
+  memory      & r2 & 100k &  5 & 1024 &  15,480 & 1,568.87 & 4,701.23 & 178,043 & 0.002977 \\
+  memory      & r3 & 100k &  5 & 1024 &  15,048 & 1,547.03 & 4,639.96 & 183,154 & 0.002966 \\
+  memory      & r1 & 100k &  5 & 2048 &  11,952 &   975.71 & 4,702.64 & 230,597 & 0.003156 \\
+  memory      & r2 & 100k &  5 & 2048 &  11,312 &   893.76 & 4,692.03 & 243,644 & 0.003079 \\
+  memory      & r3 & 100k &  5 & 2048 &  11,536 &   895.40 & 4,862.16 & 238,913 & 0.003082 \\
+\end{longtable}}
+
+\noindent\footnotesize\textbf{Legend:} \texttt{Exp.} = Experiment; \texttt{Rep} = Repeat index (\texttt{r1}--\texttt{r3}); \texttt{Batch} = Batch size (rows); \texttt{Conc} = Step Functions \texttt{MaxConcurrency}; \texttt{RAM} = Worker memory (MB); \texttt{WF} = Workflow duration (ms); \texttt{Worker} = Mean worker duration (ms); \texttt{Agg} = Aggregator duration (ms); \texttt{Thru} = Throughput (events/s); \texttt{Cost} = Estimated on-demand cost (USD/run).
+
+\end{document}

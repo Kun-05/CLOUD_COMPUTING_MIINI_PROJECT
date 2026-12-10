@@ -5,10 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Retailrocket Serverless Clickstream Analytics — AWS Lambda Dashboard</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="./config.js"></script>
   <style>
     :root {
       --bg: #0b1120;
       --card: #131c31;
+      --card-alt: #0f172a;
       --border: #263554;
       --text: #f8fafc;
       --muted: #94a3b8;
@@ -29,32 +31,81 @@
     .container { max-width: 1280px; margin: 0 auto; }
     header {
       display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
-      gap: 16px; border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 22px;
+      gap: 16px; border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 20px;
     }
-    h1 { font-size: 1.55rem; }
-    .subtitle { color: var(--muted); font-size: 0.92rem; margin-top: 4px; }
-    .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    h1 { font-size: 1.5rem; }
+    .subtitle { color: var(--muted); font-size: 0.9rem; margin-top: 4px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px;
+      border-radius: 999px; font-size: 0.76rem; font-weight: 700; letter-spacing: 0.03em;
+      border: 1px solid var(--border); background: var(--card);
+    }
+    .pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+    .pill.live { border-color: rgba(52, 211, 153, 0.45); color: var(--green); }
+    .pill.live .dot { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .pill.offline { border-color: rgba(255, 153, 0, 0.45); color: var(--orange); }
+    .pill.offline .dot { background: var(--orange); }
+
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     .btn {
       background: var(--card); color: var(--text); border: 1px solid var(--border);
-      padding: 9px 14px; border-radius: 8px; cursor: pointer; font-size: 0.88rem; font-weight: 600;
+      padding: 8px 14px; border-radius: 8px; cursor: pointer; font-size: 0.86rem; font-weight: 600;
+      transition: border-color 0.15s, opacity 0.15s;
     }
-    .btn:hover { border-color: var(--orange); color: var(--orange); }
+    .btn:hover:not(:disabled) { border-color: var(--orange); color: var(--orange); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
     .btn-primary { background: var(--orange); color: #0b1120; border-color: var(--orange); }
-    .btn-primary:hover { opacity: 0.9; color: #0b1120; }
+    .btn-primary:hover:not(:disabled) { opacity: 0.9; color: #0b1120; }
+    .btn-live { background: var(--green); color: #06281e; border-color: var(--green); }
+    .btn-live:hover:not(:disabled) { opacity: 0.9; color: #06281e; }
     input[type="file"] { display: none; }
-    .kpi-grid {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-      gap: 14px; margin-bottom: 22px;
-    }
+
     .card {
       background: var(--card); border: 1px solid var(--border); border-radius: 12px;
       padding: 18px;
+    }
+    .aws-panel {
+      margin-bottom: 18px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 16px;
+    }
+    .panel-box {
+      background: var(--card-alt); border: 1px solid var(--border); border-radius: 10px;
+      padding: 14px 16px;
+    }
+    .panel-title {
+      font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.05em;
+      color: var(--blue); font-weight: 700; margin-bottom: 10px;
+    }
+    .form-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    select, input[type="text"], input[type="password"] {
+      background: var(--bg); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 10px; font-size: 0.86rem; outline: none;
+    }
+    select:focus, input[type="text"]:focus, input[type="password"]:focus {
+      border-color: var(--blue);
+    }
+    .grow { flex: 1 1 180px; min-width: 150px; }
+
+    .exec-banner {
+      margin-top: 12px; padding: 10px 12px; border-radius: 8px;
+      font-size: 0.84rem; display: none; border: 1px solid var(--border);
+      background: #10203a; color: #e2e8f0;
+    }
+    .exec-banner.running { display: block; border-color: rgba(56, 189, 248, 0.5); }
+    .exec-banner.succeeded { display: block; border-color: rgba(52, 211, 153, 0.5); background: #0d2b24; }
+    .exec-banner.failed { display: block; border-color: rgba(248, 113, 113, 0.5); background: #2d1419; }
+
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px; margin-bottom: 22px;
     }
     .kpi-label { color: var(--muted); font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.04em; }
     .kpi-value { font-size: 1.8rem; font-weight: 700; margin-top: 6px; }
     .kpi-sub { color: var(--muted); font-size: 0.8rem; margin-top: 4px; }
     .charts-grid {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
       gap: 18px; margin-bottom: 22px;
     }
     .card h2 { font-size: 1.05rem; margin-bottom: 12px; color: var(--text); }
@@ -64,8 +115,9 @@
       padding: 12px 16px; border-radius: 6px; font-size: 0.86rem; color: #cbd5e1;
       margin-bottom: 18px;
     }
+    .table-wrap { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; font-size: 0.88rem; margin-top: 8px; }
-    th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); }
+    th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
     th { color: var(--muted); font-weight: 600; }
     .badge {
       display: inline-block; padding: 2px 8px; border-radius: 999px;
@@ -78,18 +130,62 @@
     <header>
       <div>
         <h1>Serverless E-Commerce Clickstream Analytics (AWS Lambda)</h1>
-        <p class="subtitle">Retailrocket Dataset • Group Cloud_NPC • Cloud Computing Mini-Project</p>
+        <div class="subtitle">
+          <span>Retailrocket Dataset • Group Cloud_NPC • HCMUT Cloud Computing</span>
+          <span id="connPill" class="pill offline"><span class="dot"></span><span id="connText">LOCAL MODE</span></span>
+        </div>
       </div>
       <div class="controls">
-        <label class="btn btn-primary" for="summaryFile">Load summary.json</label>
+        <label class="btn" for="summaryFile">Upload summary.json</label>
         <input id="summaryFile" type="file" accept=".json" />
-        <label class="btn" for="benchFile">Load benchmark_results.json</label>
+        <label class="btn" for="benchFile">Upload benchmark.json</label>
         <input id="benchFile" type="file" accept=".json" />
       </div>
     </header>
 
+    <!-- Live AWS Serverless Control Panel -->
+    <section class="card" style="margin-bottom: 18px;">
+      <div class="aws-panel">
+        <div class="panel-box">
+          <div class="panel-title">1. AWS API Connection & Run History</div>
+          <div class="form-row" style="margin-bottom: 8px;">
+            <input id="apiUrlInput" class="grow" type="text" placeholder="https://<api-id>.execute-api.ap-southeast-1.amazonaws.com" />
+            <button id="connectBtn" class="btn btn-primary" type="button">Connect</button>
+          </div>
+          <div class="form-row">
+            <select id="runSelect" class="grow" disabled>
+              <option value="">No AWS runs loaded yet</option>
+            </select>
+            <button id="refreshRunsBtn" class="btn" type="button" disabled>Refresh</button>
+          </div>
+        </div>
+
+        <div class="panel-box">
+          <div class="panel-title">2. Run Live Pipeline on AWS Step Functions</div>
+          <div class="form-row" style="margin-bottom: 8px;">
+            <select id="datasetSelect" class="grow">
+              <option value="input/exp2_100k">500k Slice (5 batches × 100k · ~4s)</option>
+              <option value="input/full_100k">Full Dataset (2.75M rows · 28 batches)</option>
+              <option value="input/exp2_50k">500k Slice (10 batches × 50k)</option>
+              <option value="input/exp2_10k">500k Slice (50 batches × 10k)</option>
+            </select>
+            <select id="concurrencySelect" title="Step Functions Map MaxConcurrency">
+              <option value="1">Concurrency = 1</option>
+              <option value="5" selected>Concurrency = 5</option>
+              <option value="10">Concurrency = 10</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <input id="passcodeInput" class="grow" type="password" placeholder="Passcode (if enabled on API)" />
+            <button id="runPipelineBtn" class="btn btn-live" type="button" disabled>Run on AWS</button>
+          </div>
+          <div id="execBanner" class="exec-banner"></div>
+        </div>
+      </div>
+    </section>
+
     <div id="statusNote" class="note">
-      Select your <code>summary.json</code> (generated by Lambda Aggregator or local test) to visualize clickstream analytics, and optionally <code>benchmark_results.json</code> to view parallelism speedup.
+      Connect to your AWS API Gateway URL above to load live S3 analytics & trigger Step Functions, or upload a local <code>summary.json</code> / <code>benchmark_results.json</code>.
     </div>
 
     <section class="kpi-grid">
@@ -137,29 +233,50 @@
     <section class="card" id="benchSection" style="display:none; margin-bottom: 22px;">
       <h2>AWS Step Functions Parallelism & Performance Benchmark</h2>
       <div style="margin-bottom: 14px;"><canvas id="benchChart"></canvas></div>
-      <table>
-        <thead>
-          <tr>
-            <th>Experiment</th>
-            <th>Concurrency</th>
-            <th>Batch Size</th>
-            <th>Memory (MB)</th>
-            <th>Workflow (ms)</th>
-            <th>Avg Worker (ms)</th>
-            <th>Throughput (ev/s)</th>
-            <th>Est. Cost ($)</th>
-          </tr>
-        </thead>
-        <tbody id="benchBody"></tbody>
-      </table>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Experiment</th>
+              <th>Concurrency</th>
+              <th>Batch Size</th>
+              <th>Memory (MB)</th>
+              <th>Workflow (ms)</th>
+              <th>Avg Worker (ms)</th>
+              <th>Throughput (ev/s)</th>
+              <th>Est. Cost ($)</th>
+            </tr>
+          </thead>
+          <tbody id="benchBody"></tbody>
+        </table>
+      </div>
     </section>
   </div>
 
   <script>
     const charts = {};
+    let apiBaseUrl = '';
+    let pollTimer = null;
+
     function makeOrUpdate(id, config) {
       if (charts[id]) charts[id].destroy();
       charts[id] = new Chart(document.getElementById(id), config);
+    }
+
+    function setConnectionState(live, label) {
+      const pill = document.getElementById('connPill');
+      const text = document.getElementById('connText');
+      pill.className = 'pill ' + (live ? 'live' : 'offline');
+      text.textContent = label;
+      document.getElementById('runSelect').disabled = !live;
+      document.getElementById('refreshRunsBtn').disabled = !live;
+      document.getElementById('runPipelineBtn').disabled = !live;
+    }
+
+    function setExecBanner(kind, html) {
+      const el = document.getElementById('execBanner');
+      el.className = 'exec-banner ' + kind;
+      el.innerHTML = html;
     }
 
     function renderSummary(data) {
@@ -223,6 +340,7 @@
     }
 
     function renderBenchmarks(rows) {
+      if (!Array.isArray(rows) || rows.length === 0) return;
       document.getElementById('benchSection').style.display = 'block';
       const tbody = document.getElementById('benchBody');
       tbody.innerHTML = rows.map(r => `
@@ -252,6 +370,140 @@
       });
     }
 
+    async function apiFetch(path, options = {}) {
+      const url = apiBaseUrl.replace(/\/+$/, '') + path;
+      const resp = await fetch(url, options);
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        throw new Error(data.error || `HTTP ${resp.status}`);
+      }
+      return data;
+    }
+
+    async function loadRuns(selectedRunId = '') {
+      const data = await apiFetch('/runs');
+      const sel = document.getElementById('runSelect');
+      if (!data.runs || data.runs.length === 0) {
+        sel.innerHTML = '<option value="">Default S3 summary (no Step Functions runs yet)</option>';
+        return;
+      }
+      sel.innerHTML = data.runs.map(r => {
+        const dt = r.last_modified ? r.last_modified.slice(0, 19).replace('T', ' ') + ' UTC' : '';
+        return `<option value="${r.run_id}">${r.run_id}${dt ? ' · ' + dt : ''}</option>`;
+      }).join('');
+      if (selectedRunId) sel.value = selectedRunId;
+    }
+
+    async function loadSummaryFromApi(runId = '') {
+      const qs = runId ? `?run_id=${encodeURIComponent(runId)}` : '';
+      const data = await apiFetch('/summary' + qs);
+      renderSummary(data);
+    }
+
+    async function connectToAwsApi(url) {
+      const clean = (url || '').trim().replace(/\/+$/, '');
+      if (!clean) return;
+      apiBaseUrl = clean;
+      document.getElementById('apiUrlInput').value = clean;
+      try {
+        localStorage.setItem('retailrocket_api_url', clean);
+      } catch (_) {}
+
+      try {
+        const health = await apiFetch('/health');
+        setConnectionState(true, `LIVE · AWS (${health.region || 'ap-southeast-1'})`);
+        document.getElementById('passcodeInput').placeholder = health.passcode_required
+          ? 'Enter run passcode (required)'
+          : 'Passcode not required';
+
+        await Promise.all([
+          loadRuns(),
+          loadSummaryFromApi().catch(() => {}),
+          apiFetch('/benchmarks').then(renderBenchmarks).catch(() => {}),
+        ]);
+      } catch (err) {
+        setConnectionState(false, 'API ERROR');
+        document.getElementById('statusNote').textContent = `Could not connect to AWS API (${clean}): ${err.message}`;
+      }
+    }
+
+    async function triggerPipelineRun() {
+      const btn = document.getElementById('runPipelineBtn');
+      const dataset = document.getElementById('datasetSelect').value;
+      const concurrency = Number(document.getElementById('concurrencySelect').value);
+      const passcode = document.getElementById('passcodeInput').value;
+
+      btn.disabled = true;
+      if (pollTimer) clearInterval(pollTimer);
+      setExecBanner('running', `Starting AWS Step Functions (<code>${dataset}</code>, Concurrency=${concurrency})...`);
+
+      try {
+        const started = await apiFetch('/run', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ dataset, concurrency, passcode }),
+        });
+
+        const t0 = Date.now();
+        const execArn = started.execution_arn;
+        const runId = started.run_id;
+
+        setExecBanner(
+          'running',
+          `<strong>RUNNING</strong> · <code>${runId}</code> · ${started.batch_count} batches · Concurrency=${concurrency} · Elapsed: 0.0s`
+        );
+
+        pollTimer = setInterval(async () => {
+          const elapsed = ((Date.now() - t0) / 1000).toFixed(1);
+          try {
+            const st = await apiFetch(`/status?execution_arn=${encodeURIComponent(execArn)}`);
+            if (st.status === 'RUNNING') {
+              setExecBanner(
+                'running',
+                `<strong>RUNNING</strong> · <code>${runId}</code> · ${started.batch_count} batches · Concurrency=${concurrency} · Elapsed: ${elapsed}s`
+              );
+              return;
+            }
+            clearInterval(pollTimer);
+            pollTimer = null;
+            btn.disabled = false;
+
+            if (st.status === 'SUCCEEDED') {
+              const sec = st.workflow_ms ? (st.workflow_ms / 1000).toFixed(2) + 's' : elapsed + 's';
+              setExecBanner(
+                'succeeded',
+                `<strong>SUCCEEDED</strong> · <code>${runId}</code> · AWS Workflow Time: <strong>${sec}</strong> (${st.workflow_ms} ms)`
+              );
+              await loadRuns(runId);
+              await loadSummaryFromApi(runId);
+            } else {
+              setExecBanner('failed', `<strong>${st.status}</strong> · ${st.error || st.cause || 'Execution failed'}`);
+            }
+          } catch (pollErr) {
+            clearInterval(pollTimer);
+            pollTimer = null;
+            btn.disabled = false;
+            setExecBanner('failed', `Status check failed: ${pollErr.message}`);
+          }
+        }, 2000);
+      } catch (err) {
+        btn.disabled = false;
+        setExecBanner('failed', `Failed to start pipeline: ${err.message}`);
+      }
+    }
+
+    // Event bindings
+    document.getElementById('connectBtn').addEventListener('click', () => {
+      connectToAwsApi(document.getElementById('apiUrlInput').value);
+    });
+    document.getElementById('refreshRunsBtn').addEventListener('click', () => {
+      loadRuns(document.getElementById('runSelect').value);
+    });
+    document.getElementById('runSelect').addEventListener('change', e => {
+      if (e.target.value) loadSummaryFromApi(e.target.value);
+    });
+    document.getElementById('runPipelineBtn').addEventListener('click', triggerPipelineRun);
+
     document.getElementById('summaryFile').addEventListener('change', e => {
       const f = e.target.files[0];
       if (!f) return;
@@ -263,8 +515,28 @@
       f.text().then(t => renderBenchmarks(JSON.parse(t)));
     });
 
-    // Auto-load real Retailrocket summary if opened via local web server
-    fetch('../results/real_full/summary.json').then(r => r.ok ? r.json() : null).then(d => d && renderSummary(d)).catch(() => {});
+    // Boot priority: ?api=... query param -> dashboard/config.js -> localStorage -> local JSON fallback
+    (function init() {
+      const params = new URLSearchParams(window.location.search);
+      const fromQuery = params.get('api') || '';
+      const fromConfig = (window.DASHBOARD_CONFIG && window.DASHBOARD_CONFIG.API_BASE_URL) || '';
+      let fromStorage = '';
+      try { fromStorage = localStorage.getItem('retailrocket_api_url') || ''; } catch (_) {}
+
+      const initialUrl = (fromQuery || fromConfig || fromStorage).trim();
+      if (initialUrl) {
+        connectToAwsApi(initialUrl);
+      } else {
+        fetch('../results/real_full/summary.json')
+          .then(r => r.ok ? r.json() : null)
+          .then(d => d && renderSummary(d))
+          .catch(() => {});
+        fetch('../results/benchmark_results.json')
+          .then(r => r.ok ? r.json() : null)
+          .then(d => d && renderBenchmarks(d))
+          .catch(() => {});
+      }
+    })();
   </script>
 </body>
 </html>

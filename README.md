@@ -3,7 +3,8 @@
 > **Course:** Cloud Computing — HPC Lab, Faculty of Computer Science and Engineering (CSE), HCMUT  
 > **Instructor:** Assoc. Prof. Thoai Nam  
 > **Group:** `Cloud_NPC` — Nguyen Tan Hung (`2352439`) & Phan Tran Quoc Tuan (`2353273`)  
-> **Topic:** Serverless Computing (Mini-Project)
+> **Topic:** Serverless Computing (Mini-Project)  
+> **Live Public Web App:** [https://prod.d2k96i2vne9bym.amplifyapp.com/](https://prod.d2k96i2vne9bym.amplifyapp.com/)
 
 ---
 
@@ -49,9 +50,11 @@ flowchart LR
 ### Core AWS Services Used
 - **Amazon S3:** Private bucket (Block Public Access enabled) storing input CSV batches, intermediate partial JSONs (`partials/`), and final `summary.json` isolated by `run_id`.
 - **AWS Step Functions (Standard Workflow):** Orchestrates parallel execution with dynamic `MaxConcurrencyPath` (`1`, `5`, `10`) and exponential-backoff retries.
-- **AWS Lambda (Python 3.12):** Zero external dependencies (standard library + built-in `boto3`) for both `worker` and `aggregator` functions.
-- **AWS IAM:** Least-privilege execution roles scoped strictly to the project S3 bucket, Lambda functions, and CloudWatch Logs.
-- **Amazon CloudWatch:** Captures execution logs, `Duration`, `Init Duration` (Cold Start), and `Max Memory Used`.
+- **AWS Lambda (Python 3.12):** Minimal-dependency runtime (standard library + pre-installed `boto3`) for `worker`, `aggregator`, and `dashboard-api` functions.
+- **Amazon API Gateway (HTTP API v2):** Exposes 6 RESTful routes (`/health`, `/runs`, `/summary`, `/benchmarks`, `POST /run`, `/status`) with origin-locked CORS, rate throttling (`5 req/s`, burst `10`), and `RUN_PASSCODE` gating on `POST /run`.
+- **AWS Amplify Hosting:** Publicly hosts `dashboard/index.html` and auto-generated `dashboard/config.js` over HTTPS.
+- **AWS IAM:** Three least-privilege execution roles scoped strictly to the project S3 bucket, Lambda functions, Step Functions state machine, and CloudWatch Logs.
+- **Amazon CloudWatch:** Captures execution logs, `Duration`, `Init Duration`, and `Max Memory Used`.
 
 ---
 
@@ -64,16 +67,25 @@ mini-project/
 │   └── step_functions_asl.json     # Step Functions Map workflow definition (ASL)
 ├── lambdas/
 │   ├── worker/lambda_function.py       # Parallel CSV batch processor
-│   └── aggregator/lambda_function.py   # Partial JSON merger -> summary.json
+│   ├── aggregator/lambda_function.py   # Partial JSON merger -> summary.json
+│   └── api/lambda_function.py          # Serverless HTTP API backend (6 routes)
 ├── scripts/
 │   ├── prepare_batches.py          # Splits events.csv, creates ground truth & uploads to S3
-│   ├── deploy_to_aws.py            # One-command pure-boto3 AWS deployment script
+│   ├── deploy_to_aws.py            # One-command pure-boto3 AWS + API Gateway + Amplify deployer
 │   ├── run_benchmark.py            # Runs Concurrency, Batch Size & Memory benchmarks
-│   ├── plot_benchmarks.py          # Generates 300-DPI charts for Final Report & Slides
+│   ├── plot_benchmarks.py          # Generates 300-DPI unified benchmark charts
+│   ├── plot_architecture.py        # Generates 300-DPI AWS system architecture diagram
 │   ├── test_local_pipeline.py      # Synthetic 150k-row end-to-end local verification
+│   ├── test_api_lambda.py          # Unit tests for Dashboard API Lambda (9/9 passing)
 │   └── verify_real_dataset.py      # Full 2.75M-row local verification vs ground truth
 ├── dashboard/
-│   └── index.html                  # Standalone Chart.js interactive dashboard
+│   ├── index.html                  # Live Chart.js dashboard + on-demand AWS pipeline trigger
+│   └── config.js                   # Auto-generated API Gateway endpoint config
+├── report/
+│   ├── Final_Report_Cloud_NPC.pdf  # Compiled 23-page final report (HCMUT LaTeX template)
+│   └── HCMUT_Cloud_NPC_Overleaf.zip
+├── report_overleaf/                # Full LaTeX source (report.tex, graphics/, refs/)
+├── slides/                         # Final presentation slides & demo script
 ├── results/
 │   └── real_full/summary.json      # Verified analytics output on all 2,756,101 real events
 ├── data/
@@ -129,9 +141,9 @@ $env:AWS_DEFAULT_REGION    = "ap-southeast-1"
 
 ### Option A — One-Command Deploy via `boto3` (Recommended, No SAM CLI Needed)
 ```powershell
-python scripts/deploy_to_aws.py --bucket <GLOBALLY_UNIQUE_BUCKET_NAME> --region ap-southeast-1 --upload-batches
+python scripts/deploy_to_aws.py --bucket <GLOBALLY_UNIQUE_BUCKET_NAME> --region ap-southeast-1 --upload-batches --upload-results --run-passcode <YOUR_SECRET_PASSCODE> --deploy-frontend
 ```
-This automatically provisions the private S3 bucket, least-privilege IAM roles, both Lambda functions, and the Step Functions State Machine, then uploads all 4 batch folders to S3 and prints the `StateMachine ARN`.
+This automatically provisions the private S3 bucket, least-privilege IAM roles, Worker/Aggregator/API Lambda functions, Step Functions State Machine, API Gateway HTTP API, and AWS Amplify Hosting (with CORS locked to the live Amplify HTTPS origin).
 
 ### Option B — Deploy via AWS SAM CLI
 ```bash

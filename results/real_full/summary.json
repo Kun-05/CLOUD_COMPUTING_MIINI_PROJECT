@@ -1,6 +1,6 @@
 {
   "run_id": "real-full-local",
-  "generated_at": "2026-12-09T08:55:53.499114+00:00",
+  "generated_at": "2026-12-09T11:37:44.275795+00:00",
   "timezone": "UTC",
   "batch_count": 28,
   "total_events": 2756101,
@@ -221,13 +221,13 @@
   ],
   "worker_stats": {
     "count": 28,
-    "avg_parse_ms": 661.1,
-    "max_parse_ms": 754.54,
-    "avg_handler_ms": 661.1,
-    "max_handler_ms": 754.54,
-    "sum_handler_ms": 18510.86
+    "avg_parse_ms": 629.41,
+    "max_parse_ms": 1654.29,
+    "avg_handler_ms": 629.41,
+    "max_handler_ms": 1654.29,
+    "sum_handler_ms": 17623.39
   },
-  "aggregator_merge_ms": 501.39,
+  "aggregator_merge_ms": 372.62,
   "aggregator_memory_limit_mb": 0,
-  "aggregator_total_handler_ms": 501.39
+  "aggregator_total_handler_ms": 372.62
 }
