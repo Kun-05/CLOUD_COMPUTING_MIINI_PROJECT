@@ -84,8 +84,10 @@ mini-project/
 ├── report/
 │   └── Final_Report_Cloud_NPC.pdf  # Final 23-page report (HCMUT LaTeX template)
 ├── results/
-│   ├── real_full/summary.json      # Verified analytics output on all 2,756,101 real events
-│   ├── benchmark_results.csv       # 27-run AWS benchmark metrics
+│   ├── aws_full_summary.json       # Verified AWS output on all 2,756,101 real events
+│   ├── real_full/summary.json      # Local Python reference output (100% parity)
+│   ├── benchmark_results.csv       # 27-run AWS benchmark metrics (CSV)
+│   ├── benchmark_results.json      # 27-run AWS benchmark metrics (API/Dashboard JSON)
 │   ├── charts/                     # 300-DPI benchmark plots
 │   └── screenshots/                # AWS Console & live web evidence
 ├── data/
@@ -176,19 +178,22 @@ python scripts/plot_benchmarks.py --input results/benchmark_results.csv --out-di
 
 ---
 
-## 7. Interactive Dashboard
+## 7. Interactive Dashboard (Live AWS & Offline Mode)
 
-Open `dashboard/index.html` in any modern browser:
-1. Click **Load summary.json** and select `results/real_full/summary.json` *(or the `summary.json` downloaded from S3)*.
-2. Optionally click **Load benchmark_results.json** to display the concurrency/memory benchmark comparison table and chart.
+Open the live hosted app at **[https://prod.d2k96i2vne9bym.amplifyapp.com/](https://prod.d2k96i2vne9bym.amplifyapp.com/)** (or open `dashboard/index.html` in a modern browser):
+
+1. **Live AWS Mode (`LIVE · AWS (ap-southeast-1)`):** Automatically connects to the deployed API Gateway endpoint in `dashboard/config.js`, loads historical runs from private S3 via **Run History**, and renders KPIs, Chart.js analytics, and the benchmark suite.
+2. **Trigger Live Pipeline Runs:** Choose a dataset slice (e.g., `500k Slice` or `Full Dataset`) and `Concurrency` (`1`, `5`, or `10`), enter the run passcode, and click **`Run on AWS`** to start AWS Step Functions and poll live status every 2 seconds.
+3. **Offline JSON Fallback:** Click **`Upload summary.json`** (e.g., `results/aws_full_summary.json` or `results/real_full/summary.json`) and/or **`Upload benchmark.json`** (`results/benchmark_results.json`) to inspect results locally without an AWS connection.
 
 ---
 
 ## 8. AWS Cost Governance & Cleanup
 
-- Always enable **AWS Budgets / Billing Alerts** before benchmarking.
-- After completing the demo and collecting results:
-  1. Empty and delete the S3 bucket.
-  2. Delete the Step Functions state machine (`retailrocket-parallel-workflow`).
-  3. Delete both Lambda functions (`retailrocket-clickstream-worker`, `retailrocket-clickstream-aggregator`) and their IAM roles.
-  4. Deactivate/delete any temporary IAM CLI Access Keys.
+- Always enable **AWS Budgets / Billing Alerts** before benchmarking (all 27 benchmark runs completed for `$0.0715` modeled compute/orchestration cost, excluding S3).
+- Keep the live deployment active during grading so the Amplify web app and API Gateway remain verifiable; after evaluation is finished, clean up resources in order:
+  1. Empty and delete the S3 bucket (`retailrocket-cloud-npc`).
+  2. Delete the AWS Amplify app and Amazon API Gateway HTTP API (`retailrocket-dashboard-http-api`).
+  3. Delete the Step Functions state machine (`retailrocket-parallel-workflow`).
+  4. Delete all three Lambda functions (`retailrocket-clickstream-worker`, `retailrocket-clickstream-aggregator`, `retailrocket-dashboard-api`) and their IAM roles.
+  5. Deactivate/delete any temporary IAM CLI Access Keys.
